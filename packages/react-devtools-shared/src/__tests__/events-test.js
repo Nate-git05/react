@@ -7,11 +7,15 @@
  * @flow
  */
 
+jest.mock('shared/reportGlobalError', () => jest.fn());
+
 describe('events', () => {
   let dispatcher;
+  let reportGlobalError;
 
   beforeEach(() => {
     const EventEmitter = require('../events').default;
+    reportGlobalError = require('shared/reportGlobalError');
 
     dispatcher = new EventEmitter();
   });
@@ -69,6 +73,35 @@ describe('events', () => {
     expect(callbackThatThrows).toHaveBeenCalledWith(123);
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(123);
+  });
+
+  // @reactVersion >= 16.0
+  it('preserves the first thrown value and reports later errors', () => {
+    const laterError = new Error('later error');
+    const firstCallback = jest.fn(() => {
+      // This verifies that the emitter preserves any legal thrown value.
+      // eslint-disable-next-line no-throw-literal
+      throw null;
+    });
+    const secondCallback = jest.fn(() => {
+      throw laterError;
+    });
+    const thirdCallback = jest.fn();
+
+    dispatcher.addListener('event', firstCallback);
+    dispatcher.addListener('event', secondCallback);
+    dispatcher.addListener('event', thirdCallback);
+
+    let caughtValue = undefined;
+    try {
+      dispatcher.emit('event', 123);
+    } catch (error) {
+      caughtValue = error;
+    }
+
+    expect(caughtValue).toBe(null);
+    expect(reportGlobalError).toHaveBeenCalledWith(laterError);
+    expect(thirdCallback).toHaveBeenCalledWith(123);
   });
 
   // @reactVersion >= 16.0
